@@ -1,0 +1,9 @@
+/plan Initialize the Multi-Color 3D Print Orientation Optimizer web app following AGENTS.md.
+
+Build this in 4 verifiable milestones:
+1. Scaffold a Vite + Three.js + JSZip project with a dark-mode 3D viewport (unlimited build volume with a dynamically scaling Z=0 ground plane grid, OrbitControls, TransformControls 3-axis rotate/move gizmo with 15° snap, and a "Drop to Bed" button) plus a live metrics sidebar.
+2. Implement the `.3mf` and `.stl` loader module: parse `.3mf` archives for extruder IDs, hex palette, and `paint_color` octree strings, and render per-triangle vertex colors on the mesh. Add disjoint-shell splitting and face-angle flood-fill painting for `.stl` files.
+3. Implement `orientationWorker.js` to generate flat-face + Fibonacci sphere candidate rotations with no dimensional caps, run the 0.2mm Z-slab bitmask sweep-line cost function, and return Pareto-optimal presets (Minimum Waste, Balanced, Zero-Support) alongside real-time recalculation whenever the user manually rotates the model with the 3-axis gizmo.
+4. Add a Z-axis swap-hotspot layer inspector slider, unconstrained multi-part auto-arrange on Z=0, and `.3mf` / `.stl` export (converting Three.js transforms accurately into 3MF row-major 12-value transform matrices while preserving slicer settings).
+
+Start by generating the implementation plan and scaffolding Milestone 1.

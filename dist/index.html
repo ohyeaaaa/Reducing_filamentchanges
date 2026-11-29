@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi-Color 3D Print Orientation Optimizer</title>
+  <script type="module" crossorigin src="./assets/index-AaGH3p7H.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DheZ4ACq.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Top Toolbar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">◆</span>
+        <div>
+          <h1>PrintOptix <span class="badge">AMS / MMU</span></h1>
+          <p class="subtitle">100% Client-Side Multi-Color Orientation Optimizer</p>
+        </div>
+      </div>
+
+      <div class="toolbar-group">
+        <label class="btn btn-primary" for="file-input">
+          <span>Open .3MF / .STL</span>
+        </label>
+        <input id="file-input" type="file" accept=".3mf,.stl" multiple hidden />
+
+        <div class="dropdown">
+          <button id="btn-sample-menu" class="btn btn-secondary" type="button">Load Sample ▾</button>
+          <div id="sample-menu" class="dropdown-menu hidden">
+            <button type="button" data-sample="bracket">Multi-Color Bracket (.3mf)</button>
+            <button type="button" data-sample="chamfer">Chamfered Emblem (.3mf)</button>
+            <button type="button" data-sample="assembly">3-Part Assembly (.3mf)</button>
+            <button type="button" data-sample="stl-vase">Mechanical Housing (.stl)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="toolbar-group gizmo-controls">
+        <button id="btn-mode-rotate" class="btn btn-toggle active" type="button" title="Rotate (R)">Rotate (R)</button>
+        <button id="btn-mode-translate" class="btn btn-toggle" type="button" title="Move XY (G)">Move XY (G)</button>
+        <button id="btn-snap-toggle" class="btn btn-toggle active" type="button" title="Toggle 15° rotation snap">15° Snap: ON</button>
+        <button id="btn-drop-bed" class="btn btn-secondary" type="button" title="Drop selected object flush to Z=0">Drop to Bed (Z=0)</button>
+      </div>
+
+      <div class="toolbar-group view-presets">
+        <button class="btn btn-ghost" data-view="iso" type="button">Iso</button>
+        <button class="btn btn-ghost" data-view="top" type="button">Top</button>
+        <button class="btn btn-ghost" data-view="front" type="button">Front</button>
+        <button class="btn btn-ghost" data-view="frame" type="button">Frame</button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- 3D Viewport -->
+      <section class="viewport-wrap" id="viewport-wrap">
+        <canvas id="viewport-canvas"></canvas>
+
+        <!-- Drop Zone Overlay -->
+        <div id="drop-overlay" class="drop-overlay hidden">
+          <div class="drop-box">
+            <strong>Drop .3MF or .STL files here</strong>
+            <span>Processed locally in your browser — zero uploads</span>
+          </div>
+        </div>
+
+        <!-- Viewport Floating Status Pill -->
+        <div class="viewport-hud-bottom">
+          <span id="status-dims">No model loaded</span>
+          <span class="sep">•</span>
+          <span id="status-grid">Z=0 Unconstrained Bed</span>
+          <span class="sep">•</span>
+          <span id="status-eval-time">Eval: —</span>
+        </div>
+      </section>
+
+      <!-- Right Sidebar -->
+      <aside class="sidebar">
+        <!-- Live Metrics HUD -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Live Print Metrics</h2>
+            <span id="eval-badge" class="pill pill-muted">0.2 mm layers</span>
+          </div>
+          <div class="metrics-grid">
+            <div class="metric-card">
+              <span class="metric-label">Filament Swaps</span>
+              <span id="metric-swaps" class="metric-value">—</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Prime Tower Height</span>
+              <span id="metric-tower" class="metric-value">—</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Est. Purge Waste</span>
+              <span id="metric-purge" class="metric-value">—</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Overhang Area (&gt;45°)</span>
+              <span id="metric-overhang" class="metric-value">—</span>
+            </div>
+          </div>
+          <div class="metric-subrow">
+            <span>Layers: <strong id="metric-layers">—</strong></span>
+            <span>Bed Contact: <strong id="metric-bed">—</strong></span>
+            <span>Height: <strong id="metric-height">—</strong></span>
+          </div>
+        </section>
+
+        <!-- Orientation Optimizer (Web Worker) -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Orientation Optimizer</h2>
+            <div class="segmented" id="opt-mode-toggle">
+              <button type="button" data-opt-mode="assembly" class="active">Assembly</button>
+              <button type="button" data-opt-mode="per-part">Per-Part</button>
+            </div>
+          </div>
+
+          <div class="opt-actions">
+            <button id="btn-optimize" class="btn btn-accent full-width" type="button" disabled>
+              Optimize Orientation
+            </button>
+            <button id="btn-auto-arrange" class="btn btn-secondary" type="button" disabled title="Auto-arrange objects on Z=0 with 10 mm clearance">
+              Auto-Arrange
+            </button>
+          </div>
+
+          <div id="opt-progress-wrap" class="progress-wrap hidden">
+            <div class="progress-bar"><div id="opt-progress-fill" class="progress-fill"></div></div>
+            <span id="opt-progress-text" class="progress-text">Evaluating candidates...</span>
+          </div>
+
+          <div id="preset-list" class="preset-list">
+            <p class="empty-hint">Run optimization to compute Pareto-optimal orientations (Minimum Waste, Balanced, Zero-Support).</p>
+          </div>
+        </section>
+
+        <!-- Z-Axis Swap Hotspot Inspector -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Swap Hotspot Inspector</h2>
+            <label class="switch-label">
+              <input id="hotspot-enable" type="checkbox" />
+              <span>Slice View</span>
+            </label>
+          </div>
+
+          <div class="hotspot-controls">
+            <div class="slider-row">
+              <input id="hotspot-slider" type="range" min="0" max="100" value="100" step="1" disabled />
+              <span id="hotspot-readout" class="mono">Z: —</span>
+            </div>
+            <canvas id="hotspot-heatmap" class="hotspot-heatmap" width="300" height="34" title="Layer swap intensity heatmap (bottom → top)"></canvas>
+            <div id="hotspot-layer-info" class="hotspot-layer-info">
+              Load a model to inspect per-layer active filaments.
+            </div>
+          </div>
+        </section>
+
+        <!-- Filament Palette & Part Painting -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Filaments &amp; Part Colors</h2>
+            <button id="btn-add-slot" class="btn btn-ghost btn-xs" type="button" title="Add another filament color slot">+ Slot</button>
+          </div>
+
+          <div id="filament-palette" class="filament-palette"></div>
+
+          <div id="paint-tools" class="stl-tools">
+            <div class="stl-btn-row">
+              <button id="btn-stl-paint" class="btn btn-toggle" type="button" title="Click faces to flood-fill regions (&lt;15° angle)" disabled>
+                Bucket (&lt;15°)
+              </button>
+              <button id="btn-region-paint" class="btn btn-toggle" type="button" title="Click any colored region to recolor all connected triangles of that color" disabled>
+                Recolor Region
+              </button>
+              <button id="btn-stl-split" class="btn btn-secondary" type="button" title="Assign distinct filaments to disconnected mesh shells" disabled>
+                Split Shells
+              </button>
+            </div>
+            <p id="paint-hint" class="empty-hint hidden">Click a surface on the model to apply the selected filament slot.</p>
+          </div>
+
+          <div id="part-regions-wrap" class="part-regions-wrap hidden">
+            <div class="part-regions-header">Selected Object Parts / Colors</div>
+            <ul id="part-regions" class="part-regions"></ul>
+          </div>
+        </section>
+
+        <!-- Scene Objects -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Build Plate Objects</h2>
+            <span id="object-count" class="pill pill-muted">0</span>
+          </div>
+          <ul id="object-list" class="object-list">
+            <li class="empty-hint">No objects on build plate.</li>
+          </ul>
+        </section>
+
+        <!-- Export -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Export</h2>
+          </div>
+          <div class="export-row">
+            <button id="btn-export-3mf" class="btn btn-primary" type="button" disabled>Export .3MF</button>
+            <button id="btn-export-stl" class="btn btn-secondary" type="button" disabled>Export .STL</button>
+          </div>
+        </section>
+
+        <!-- Support / Buy Me a Coffee -->
+        <section class="panel support-panel">
+          <a
+            class="support-link"
+            href="https://buymeacoffee.com/aroyston"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Buy me coffee &lt;3, no obligations — buymeacoffee.com/aroyston"
+          >
+            <strong class="support-heading">Buy me coffee &lt;3, no obligations</strong>
+            <img
+              class="support-qr"
+              src="./assets/qr-code-CpiHwoYJ.png"
+              width="180"
+              height="180"
+              loading="lazy"
+              alt="QR code linking to buymeacoffee.com/aroyston"
+            />
+          </a>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+</body>
+</html>
